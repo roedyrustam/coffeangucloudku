@@ -9,7 +9,9 @@
     "config": "node scripts/set-env.js",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "serve:ssr:cuppingnotes": "node dist/cuppingnotes/server/server.mjs"
+    "serve:ssr:cuppingnotes": "node dist/cuppingnotes/server/server.mjs",
+    "cf:preview": "npm run build && wrangler dev",
+    "cf:deploy": "npm run build && wrangler pages deploy"
   },
   "private": true,
   "packageManager": "npm@10.9.2",
@@ -27,7 +29,8 @@
     "firebase.json",
     ".firebaserc",
     ".prettierrc",
-    ".editorconfig"
+    ".editorconfig",
+    "wrangler.jsonc"
   ],
   "dependencies": {
     "@angular/common": "^21.2.0",
@@ -59,7 +62,8 @@
     "jsdom": "^25.0.0",
     "prettier": "^3.4.1",
     "typescript": "~5.9.0",
-    "vitest": "^4.1.4"
+    "vitest": "^4.1.4",
+    "wrangler": "^3.91.0"
   },
   "description": "CuppingNotes is a premium, enterprise-grade digital cupping form designed to modernize the specialty coffee evaluation process. Completely replacing standard paper workflows, it enforces the strict guidelines of the **SCA 2025 Coffee Value Assessment (CVA)** protocol while operating seamlessly without an internet connection in farms or roasting laboratories.",
   "repository": {
