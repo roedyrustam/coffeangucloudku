@@ -36,23 +36,23 @@
             "prerender": false,
             "ssr": {
               "entry": "src/server.ts",
-              "experimentalPlatform": "neutral",
-              "externalDependencies": [
-                "stream",
-                "http",
-                "url",
-                "https",
-                "zlib",
-                "path",
-                "util",
-                "fs",
-                "worker_threads",
-                "events",
-                "crypto",
-                "os",
-                "querystring"
-              ]
-            }
+              "experimentalPlatform": "neutral"
+            },
+            "externalDependencies": [
+              "stream",
+              "http",
+              "url",
+              "https",
+              "zlib",
+              "path",
+              "util",
+              "fs",
+              "worker_threads",
+              "events",
+              "crypto",
+              "os",
+              "querystring"
+            ]
           },
           "configurations": {
             "production": {
@@ -89,10 +89,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "coffeescore:build:production"
+              "buildTarget": "cuppingnotes:build:production"
             },
             "development": {
-              "buildTarget": "coffeescore:build:development"
+              "buildTarget": "cuppingnotes:build:development"
             }
           },
           "defaultConfiguration": "development"
