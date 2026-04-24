@@ -1,0 +1,1066 @@
+import { Component, OnInit, inject, PLATFORM_ID, AfterViewInit, signal, OnDestroy } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { ActivatedRoute, RouterLink, Router } from '@angular/router';
+import { Meta, Title } from '@angular/platform-browser';
+import { AuthService } from '../../services/auth.service';
+import { CuppingService } from '../../services/cupping.service';
+import { TranslationService } from '../../services/translation.service';
+import { CuppingSession } from '../../models/cupping.model';
+import html2canvas from 'html2canvas';
+import { MembershipService } from '../../services/membership.service';
+import { Chart, RadarController, RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend } from 'chart.js';
+import { TeamService } from '../../services/team.service';
+import { Team } from '../../models/team.model';
+import { SeoService } from '../../services/seo.service';
+import { SocialShareComponent } from '../social-share/social-share.component';
+import { environment } from '../../../environments/environment';
+
+Chart.register(RadarController, RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend);
+
+@Component({
+  selector: 'app-cupping-result',
+  standalone: true,
+  imports: [CommonModule, RouterLink, SocialShareComponent],
+  template: `
+    <div class="result-container animate-fade" *ngIf="session">
+      <div class="glass-card result-card" id="result-card" [class.radiant-theme]="selectedTheme() === 'radiant'">
+        <header class="result-header">
+          <div class="badge">{{ session.type }}</div>
+          <h1 class="brand-font">{{ session.beanName }}</h1>
+          <div class="roastery-row">
+            <span class="roastery">{{ session.roastery }}</span>
+            <span class="verified-icon-result" *ngIf="session.isVerifiedRoastery || team?.isVerified" title="Verified Roastery">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="var(--primary-color)">
+                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm-1.9 14.7L6.4 13l1.5-1.5 2.2 2.2 4.8-4.8 1.5 1.5-6.3 6.3z"/>
+              </svg>
+            </span>
+          </div>
+        </header>
+
+        <section class="product-visual">
+           <img [src]="session.productImageUrl || '/assets/default-coffee.png'" alt="Product Photo" class="product-photo">
+        </section>
+
+        <section class="score-display">
+          <div class="score-circle">
+            <span class="label">{{ t('FINAL_SCORE') }}</span>
+            <span class="value">{{ session.finalScore | number:'1.2-2' }}</span>
+          </div>
+          <div class="rating-label" [class.specialty]="session.finalScore >= 80" [class.specialty-pulse]="session.finalScore >= 85">
+            {{ getRating(session.finalScore) }}
+          </div>
+
+          <div class="social-actions" *ngIf="session.id">
+            <button class="social-btn like-btn" [class.active]="isLiked()" (click)="toggleLike()">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" [attr.fill]="isLiked() ? '#ff4757' : 'none'" [attr.stroke]="isLiked() ? '#ff4757' : 'currentColor'" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l8.84-8.84 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+              </svg>
+              <span class="count">{{ session.likesCount || 0 }}</span>
+            </button>
+            <button class="social-btn save-btn" [class.active]="isSaved()" (click)="toggleSave()">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" [attr.fill]="isSaved() ? 'var(--primary-color)' : 'none'" [attr.stroke]="isSaved() ? 'var(--primary-color)' : 'currentColor'" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <span>{{ isSaved() ? 'Saved' : t('BTN_SAVE_LIST') }}</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="metadata-grid">
+          <div class="meta-item">
+            <span class="meta-label">{{ t('POST_HARVEST') }}</span>
+            <span class="meta-value">{{ session.postHarvest }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">{{ t('BREW_METHOD') }}</span>
+            <span class="meta-value">{{ session.brewMethod }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">{{ t('CUPPER_NAME') }}</span>
+            <div class="cupper-link-row">
+              <span class="meta-value author-link" [routerLink]="['/u', session.userId]">{{ session.cupperName || 'Anonymous' }}</span>
+              <span class="pro-tag-result" *ngIf="session.isPro">PRO</span>
+            </div>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Date</span>
+            <span class="meta-value">{{ session.productionDate | date }}</span>
+          </div>
+        </section>
+
+        <section class="chart-section">
+           <div class="chart-wrapper">
+              <canvas id="sensoryChart"></canvas>
+           </div>
+        </section>
+
+        <section class="cva-result-section">
+           <div class="flavor-profile" *ngIf="session.flavorNotes && session.flavorNotes.length > 0">
+              <span class="section-label">{{ t('FLAVOR_PROFILE') }}</span>
+              <div class="result-chips">
+                 <span class="result-chip" *ngFor="let note of session.flavorNotes">{{ note }}</span>
+              </div>
+           </div>
+
+           <div class="intensity-viz">
+              <span class="section-label">{{ t('INTENSITY_TITLE') }}</span>
+              <div class="intensity-bars-row">
+                  <div class="int-bar-item">
+                     <label>{{ t('ACIDITY') }}</label>
+                     <div class="int-track"><div class="int-fill" [style.background]="getScoreColor('acidity')" [style.width.%]="(session.intensities?.acidity || 0) * 10"></div></div>
+                  </div>
+                  <div class="int-bar-item">
+                     <label>{{ t('BODY') }}</label>
+                     <div class="int-track"><div class="int-fill" [style.background]="getScoreColor('body')" [style.width.%]="(session.intensities?.body || 0) * 10"></div></div>
+                  </div>
+                  <div class="int-bar-item">
+                     <label>{{ t('SWEETNESS') }}</label>
+                     <div class="int-track"><div class="int-fill" [style.background]="getScoreColor('sweetness')" [style.width.%]="(session.intensities?.sweetness || 0) * 10"></div></div>
+                  </div>
+              </div>
+           </div>
+        </section>
+
+        <section class="sensory-summary">
+           <span class="section-label">{{ t('QUALITY_TITLE') }}</span>
+           <div class="sensory-bars">
+              <div class="bar-item" *ngFor="let item of sensoryItems">
+                 <div class="bar-header">
+                    <span [style.color]="getScoreColor(item.key)">{{ item.label }}</span>
+                    <span>{{ item.value }}</span>
+                 </div>
+                 <div class="bar-bg">
+                    <div class="bar-fill" [style.background]="getScoreColor(item.key)" [style.width.%]="(item.value - 6) * 25"></div>
+                 </div>
+              </div>
+           </div>
+        </section>
+
+        <footer class="actions">
+          <div class="template-selector" *ngIf="membership$ | async as tier">
+             <span>Template:</span>
+             <button (click)="setTheme('obsidian')" [class.active]="selectedTheme() === 'obsidian'">Obsidian</button>
+             <button (click)="setTheme('radiant')" 
+                     [class.active]="selectedTheme() === 'radiant'"
+                     [class.locked-theme]="tier.id === 'classic'">
+               <span *ngIf="tier.id === 'classic'">🔒 </span>Radiant
+             </button>
+          </div>
+          <div class="media-share-section" *ngIf="session.isPublic">
+             <span class="section-label">Quick Share</span>
+             <app-social-share [text]="'Check out my coffee cupping notes for ' + session.beanName + ' (' + session.finalScore.toFixed(2) + ' pts)!'"></app-social-share>
+             
+             <button (click)="downloadImage()" class="btn-download-image animate-fade-in" [disabled]="generatingScreenshot">
+               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5">
+                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+               </svg>
+               <span>{{ generatingScreenshot ? 'Preparing Image...' : 'Download Result Image' }}</span>
+             </button>
+          </div>
+          
+          <!-- Buy Link Section (Monetized) -->
+          <div class="commerce-bridge-luxury animate-slide-up" *ngIf="getBuyUrl()">
+             <a [href]="getBuyUrl()" target="_blank" class="btn-commerce-luxury">
+                <div class="c-content">
+                  <span class="c-label">Official Commerce</span>
+                  <span class="c-action">Acquire This Coffee Bean 🛍️</span>
+                </div>
+                <div class="c-arrow">
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                </div>
+             </a>
+             <p class="c-hint-luxury" *ngIf="session.isVerifiedRoastery || team?.isVerified">Directly from the Verified Roastery</p>
+          </div>
+
+          <a routerLink="/" class="back-link">{{ t('NAV_HOME') }}</a>
+        </footer>
+      </div>
+    </div>
+
+    <div class="loading-state" *ngIf="!session && !error">
+       <div class="spinner"></div>
+       <p>Loading Cupping Result...</p>
+    </div>
+
+    <div class="error-state" *ngIf="error">
+       <h2>Session Not Found</h2>
+       <p>The cupping session you are looking for does not exist or has been removed.</p>
+       <a routerLink="/" class="btn-primary">Return Home</a>
+    </div>
+  `,
+  styles: [`
+    .result-container {
+      max-width: 900px;
+      margin: 60px auto;
+      padding: 0 30px;
+      padding-bottom: 120px;
+    }
+    .result-card {
+      text-align: center;
+      padding: 60px;
+      position: relative;
+      box-shadow: 0 40px 100px rgba(0,0,0,0.25);
+    }
+    .media-share-section { margin-top: 40px; padding-top: 30px; border-top: 1px solid var(--glass-border); }
+    .media-share-section .section-label { display: block; margin-bottom: 15px; }
+    .badge {
+      display: inline-block;
+      background: var(--primary-gradient);
+      color: #0c0c0e;
+      padding: 6px 18px;
+      border-radius: 100px;
+      font-size: 0.75rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      margin-bottom: 20px;
+    }
+    .brand-font {
+      font-size: 3.5rem;
+      margin-bottom: 10px;
+    }
+    .roastery {
+      color: var(--text-dim);
+      font-size: 1.2rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      font-weight: 500;
+    }
+    .product-visual {
+      margin: 40px auto;
+      max-width: 500px;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 15px 40px rgba(0,0,0,0.4);
+    }
+    .product-photo {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .score-display {
+      margin: 60px 0;
+    }
+    .score-circle {
+      width: 240px;
+      height: 240px;
+      margin: 0 auto;
+      background: var(--primary-gradient);
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      box-shadow: 0 20px 60px var(--primary-glow);
+    }
+    .score-circle .label {
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      color: #0c0c0e;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .score-circle .value {
+      font-size: 5rem;
+      font-weight: 950;
+      color: #0c0c0e;
+      font-family: var(--font-brand);
+      line-height: 1;
+    }
+    .rating-label {
+      margin-top: 25px;
+      font-weight: 800;
+      font-size: 1.4rem;
+      color: var(--text-dim);
+      letter-spacing: -0.5px;
+    }
+    .rating-label.specialty {
+      color: var(--accent-neon);
+      text-shadow: 0 0 20px rgba(212, 225, 87, 0.2);
+    }
+    .metadata-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 30px;
+      margin: 60px 0;
+      text-align: left;
+      background: rgba(0,0,0,0.2);
+      padding: 30px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--glass-border);
+    }
+    .meta-label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    .meta-value {
+      font-weight: 800;
+      font-size: 1.1rem;
+      color: var(--text-main);
+    }
+    .author-link { cursor: pointer; transition: all 0.3s; color: var(--primary-color); }
+    .author-link:hover { text-decoration: underline; color: var(--text-main); }
+    .section-label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      background: var(--primary-gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 20px;
+    }
+    .cva-result-section {
+      margin: 60px 0;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 50px;
+    }
+    .result-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .result-chip {
+      background: var(--surface-hover);
+      border: 1px solid var(--glass-border);
+      color: var(--primary-color);
+      padding: 10px 20px;
+      border-radius: 100px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    .intensity-bars-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 25px;
+    }
+    .int-bar-item label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      margin-bottom: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .int-track {
+      height: 6px;
+      background: var(--surface-hover);
+      border-radius: 100px;
+    }
+    .int-fill {
+      height: 100%;
+      background: var(--primary-gradient);
+      border-radius: 100px;
+      box-shadow: 0 0 10px var(--primary-glow);
+    }
+    .chart-section {
+      margin: 60px 0;
+      background: rgba(0,0,0,0.2);
+      padding: 40px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--glass-border);
+    }
+    .chart-wrapper {
+      position: relative;
+      height: 400px;
+      width: 100%;
+    }
+    .sensory-summary {
+      text-align: left;
+      margin: 60px 0;
+      background: var(--surface-color);
+      padding: 40px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--glass-border);
+    }
+    .sensory-bars {
+      display: grid;
+      gap: 25px;
+    }
+    .bar-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .bar-bg {
+      height: 8px;
+      background: var(--surface-hover);
+      border-radius: 100px;
+    }
+    .bar-fill {
+      height: 100%;
+      background: var(--primary-gradient);
+      box-shadow: 0 0 20px var(--primary-glow);
+      border-radius: 100px;
+      transition: width 1.5s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 25px;
+      margin-top: 60px;
+    }
+    .share-btn {
+      height: 70px;
+      font-size: 1.2rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+    .social-actions {
+       margin-top: 30px;
+       display: flex;
+       justify-content: center;
+       gap: 15px;
+    }
+    .social-btn {
+       background: var(--surface-hover);
+       border: 1px solid var(--glass-border);
+       color: var(--text-main);
+       padding: 10px 20px;
+       border-radius: 100px;
+       font-size: 0.9rem;
+       font-weight: 700;
+       cursor: pointer;
+       display: flex;
+       align-items: center;
+       gap: 10px;
+       transition: all 0.3s;
+    }
+    .social-btn:hover:not(:disabled) {
+       background: rgba(255,255,255,0.05);
+       transform: scale(1.05);
+    }
+    .social-btn:disabled {
+       opacity: 0.6;
+       cursor: default;
+    }
+    .like-btn.active {
+       color: #ff4757;
+       border-color: #ff4757;
+    }
+    .share-options {
+       margin-bottom: 20px;
+       text-align: center;
+    }
+    .share-hint {
+       font-size: 0.8rem;
+       color: var(--primary-color);
+       font-weight: 800;
+       text-transform: uppercase;
+       letter-spacing: 1px;
+    }
+    .template-selector {
+       display: flex;
+       align-items: center;
+       justify-content: center;
+       gap: 15px;
+       margin-bottom: 30px;
+       font-size: 0.8rem;
+       font-weight: 700;
+       color: var(--text-dim);
+       text-transform: uppercase;
+       letter-spacing: 1px;
+    }
+
+    .roastery-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .verified-icon-result { display: flex; align-items: center; filter: drop-shadow(0 0 5px rgba(189, 142, 98, 0.3)); }
+    .cupper-link-row { display: flex; align-items: center; gap: 10px; }
+    .pro-tag-result {
+      font-size: 0.55rem;
+      font-weight: 900;
+      background: var(--primary-gradient);
+      color: #0c0c0e;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    .commerce-bridge-luxury {
+      margin: 40px 0;
+      width: 100%;
+    }
+    .btn-commerce-luxury {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--primary-gradient);
+      padding: 24px 35px;
+      border-radius: 24px;
+      text-decoration: none;
+      color: #0c0c0e;
+      transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      border: 1px solid rgba(255,255,255,0.2);
+      box-shadow: 0 15px 40px rgba(189, 142, 98, 0.4);
+    }
+    .btn-commerce-luxury:hover {
+      transform: translateY(-8px) scale(1.02);
+      box-shadow: 0 25px 60px rgba(189, 142, 98, 0.6);
+    }
+    .c-content { text-align: left; }
+    .c-label { 
+      display: block; 
+      font-size: 0.75rem; 
+      font-weight: 800; 
+      text-transform: uppercase; 
+      letter-spacing: 2px; 
+      margin-bottom: 4px;
+      opacity: 0.8;
+    }
+    .c-action { font-size: 1.4rem; font-weight: 950; font-family: var(--font-brand); }
+    .c-hint-luxury { 
+      margin-top: 15px; 
+      font-size: 0.8rem; 
+      font-weight: 700; 
+      color: var(--primary-color); 
+      text-transform: uppercase; 
+      letter-spacing: 1px;
+    }
+    .template-selector button {
+       background: transparent;
+       border: 1px solid var(--glass-border);
+       color: var(--text-dim);
+       padding: 5px 15px;
+       border-radius: 6px;
+       cursor: pointer;
+       font-weight: 800;
+       font-size: 0.7rem;
+       transition: all 0.3s;
+    }
+    .template-selector button.active {
+       background: var(--primary-color);
+       color: #0c0c0e;
+       border-color: transparent;
+    }
+    .loading-state, .error-state {
+      text-align: center;
+      margin-top: 150px;
+    }
+
+    /* Radiant Theme Overrides */
+    .radiant-theme {
+      background: #fdfdfd;
+      color: #0c0c0e;
+      border-color: #e5bc7d;
+    }
+    .radiant-theme .brand-font {
+       background: linear-gradient(135deg, #8b5e34, #bd8e62);
+       -webkit-background-clip: text;
+       -webkit-text-fill-color: transparent;
+    }
+    .radiant-theme .roastery, .radiant-theme .meta-label, .radiant-theme .section-label {
+       color: #634326;
+    }
+    .radiant-theme .meta-value {
+       color: #0c0c0e;
+    }
+    .radiant-theme .metadata-grid, .radiant-theme .chart-section, .radiant-theme .sensory-summary {
+       background: rgba(189, 142, 98, 0.05);
+       border-color: rgba(189, 142, 98, 0.2);
+    }
+    .radiant-theme .score-circle {
+       box-shadow: 0 20px 40px rgba(189, 142, 98, 0.4);
+    }
+    .radiant-theme .bar-bg, .radiant-theme .int-track {
+       background: rgba(189, 142, 98, 0.15);
+    }
+    .radiant-theme .rating-label {
+       color: #8b5e34;
+    }
+
+    .btn-download-image {
+      margin-top: 20px;
+      width: 100%;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--glass-border);
+      color: var(--text-main);
+      padding: 14px;
+      border-radius: 14px;
+      font-weight: 800;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    .btn-download-image:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--primary-color);
+      transform: translateY(-2px);
+    }
+    .btn-download-image:disabled { opacity: 0.5; cursor: wait; }
+
+    @media (max-width: 768px) {
+      .result-container { padding: 0 15px; margin: 30px auto; }
+      .result-card { padding: 40px 20px; }
+      .brand-font { font-size: 2.2rem; }
+      .score-circle { width: 180px; height: 180px; }
+      .score-circle .value { font-size: 3.5rem; }
+      .metadata-grid { grid-template-columns: 1fr 1fr; gap: 20px; padding: 20px; }
+      .chart-section { padding: 20px; }
+      .chart-wrapper { height: 300px; }
+      .btn-commerce-luxury { padding: 20px; border-radius: 18px; }
+      .c-action { font-size: 1.1rem; }
+    }
+
+    @media (max-width: 480px) {
+      .brand-font { font-size: 1.8rem; }
+      .roastery { font-size: 1rem; }
+      .metadata-grid { grid-template-columns: 1fr; }
+      .sensory-summary { padding: 25px 15px; }
+      .score-circle { width: 150px; height: 150px; }
+      .score-circle .value { font-size: 3rem; }
+    }
+  `]
+})
+export class CuppingResultComponent implements OnInit, AfterViewInit, OnDestroy {
+  private route = inject(ActivatedRoute);
+  private cuppingService = inject(CuppingService);
+  private meta = inject(Meta);
+  private teamService = inject(TeamService);
+  private title = inject(Title);
+  private platformId = inject(PLATFORM_ID);
+  private ts = inject(TranslationService);
+  t = this.ts.t();
+  
+  session: CuppingSession | null = null;
+  team: Team | null = null;
+  error = false;
+  sensoryItems: any[] = [];
+  generatingScreenshot = false;
+  auth = inject(AuthService);
+  private membershipService = inject(MembershipService);
+  private seo = inject(SeoService);
+  private router = inject(Router);
+  membership$ = this.membershipService.getCurrentMembership();
+  selectedTheme = signal<'obsidian' | 'radiant'>('obsidian');
+  private sensoryChart: Chart | null = null;
+
+  isLiked() {
+    const userId = this.auth.getUserId();
+    return !!this.session?.likedBy?.includes(userId || '');
+  }
+
+  isSaved() {
+    const userId = this.auth.getUserId();
+    return !!this.session?.savedBy?.includes(userId || '');
+  }
+
+  shareThreads() {
+    if (!this.session) return;
+    const url = `https://www.threads.net/intent/post?text=${encodeURIComponent('Check out my coffee cupping results for ' + this.session.beanName + '!')}&url=${encodeURIComponent(window.location.href)}`;
+    window.open(url, '_blank');
+  }
+
+  setTheme(theme: 'obsidian' | 'radiant') {
+    if (theme === 'radiant') {
+      this.membership$.subscribe(m => {
+        if (m && m.id !== 'classic') {
+          this.selectedTheme.set(theme);
+        } else {
+          if (confirm('🔒 Radiant Theme is a Pro feature. Upgrade to unlock?')) {
+            this.router.navigate(['/pricing']);
+          }
+        }
+      }).unsubscribe();
+      return;
+    }
+    this.selectedTheme.set(theme);
+  }
+
+  async toggleLike() {
+    const userId = this.auth.getUserId();
+    if (!this.session?.id || !userId) return;
+    try {
+      const liked = this.isLiked();
+      await this.cuppingService.toggleLike(this.session.id, userId, liked);
+      // Optimistic update for immediate feedback
+      if (this.session.likedBy) {
+        if (liked) {
+          this.session.likedBy = this.session.likedBy.filter(id => id !== userId);
+          this.session.likesCount = (this.session.likesCount || 1) - 1;
+        } else {
+          this.session.likedBy.push(userId);
+          this.session.likesCount = (this.session.likesCount || 0) + 1;
+        }
+      } else {
+        this.session.likedBy = liked ? [] : [userId];
+        this.session.likesCount = liked ? 0 : 1;
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async toggleSave() {
+    const userId = this.auth.getUserId();
+    if (!this.session?.id || !userId) return;
+    try {
+      const saved = this.isSaved();
+      await this.cuppingService.toggleSave(this.session.id, userId, saved);
+      // Optimistic update
+      if (this.session.savedBy) {
+        if (saved) {
+          this.session.savedBy = this.session.savedBy.filter(id => id !== userId);
+        } else {
+          this.session.savedBy.push(userId);
+        }
+      } else {
+        this.session.savedBy = saved ? [] : [userId];
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  ngOnInit() {
+    const id = this.route.snapshot.paramMap.get('id');
+    if (id) {
+      this.loadSession(id);
+    } else {
+      this.error = true;
+    }
+  }
+
+  async loadSession(id: string) {
+    try {
+      const data = await this.cuppingService.getCuppingById(id);
+      if (data) {
+        // Enforce privacy: If not public, ensure logged-in user is the owner
+        if (!data.isPublic) {
+          const { take } = await import('rxjs/operators');
+          const { firstValueFrom } = await import('rxjs');
+          const user = await firstValueFrom(this.auth.user$.pipe(take(1)));
+          
+          if (!user || user.uid !== data.userId) {
+            console.warn('Unauthorized access to private cupping session');
+            this.router.navigate(['/login'], { queryParams: { returnUrl: `/result/${id}` } });
+            return;
+          }
+        }
+        
+        this.session = data;
+        this.prepareSensoryItems();
+        this.updateMetaTags();
+        this.generateStructuredData(data);
+
+        if (data.teamId) {
+          this.teamService.getTeamById(data.teamId).subscribe(t => this.team = t);
+        }
+        if (isPlatformBrowser(this.platformId)) {
+          setTimeout(() => this.initChart(), 0);
+        }
+      } else {
+        this.error = true;
+      }
+    } catch (e) {
+      console.error(e);
+      this.error = true;
+    }
+  }
+
+  ngAfterViewInit() {
+    if (isPlatformBrowser(this.platformId) && this.session) {
+      this.initChart();
+      // Small delay to ensure animations finish before capture
+      setTimeout(() => this.checkAndGenerateScreenshot(), 2500);
+    }
+  }
+
+  initChart() {
+    if (!this.session) return;
+    const ctx = document.getElementById('sensoryChart') as HTMLCanvasElement;
+    if (!ctx) return;
+
+    const scores = this.session.scores;
+    const labels = [
+      'Aroma', 'Flavor', 'Aftertaste', 'Acidity', 
+      'Body', 'Balance', 'Overall'
+    ];
+    const data = [
+      scores.fragranceAroma, scores.flavor, scores.aftertaste, scores.acidity,
+      scores.body, scores.balance, scores.overall
+    ];
+
+    if (this.sensoryChart) {
+      this.sensoryChart.destroy();
+    }
+
+    this.sensoryChart = new Chart(ctx, {
+      type: 'radar',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Quality Score',
+          data: data,
+          fill: true,
+          backgroundColor: 'rgba(189, 142, 98, 0.15)',
+          borderColor: '#BD8E62',
+          pointBackgroundColor: [
+            this.getScoreColor('fragranceAroma'),
+            this.getScoreColor('flavor'),
+            this.getScoreColor('aftertaste'),
+            this.getScoreColor('acidity'),
+            this.getScoreColor('body'),
+            this.getScoreColor('balance'),
+            this.getScoreColor('overall')
+          ],
+          pointBorderColor: '#0c0c0e',
+          pointHoverBackgroundColor: '#0c0c0e',
+          pointHoverBorderColor: [
+            this.getScoreColor('fragranceAroma'),
+            this.getScoreColor('flavor'),
+            this.getScoreColor('aftertaste'),
+            this.getScoreColor('acidity'),
+            this.getScoreColor('body'),
+            this.getScoreColor('balance'),
+            this.getScoreColor('overall')
+          ],
+          borderWidth: 4,
+          tension: 0.2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          r: {
+            angleLines: { color: 'rgba(255, 255, 255, 0.05)' },
+            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+            suggestedMin: 6,
+            suggestedMax: 10,
+            pointLabels: {
+              color: '#8e8e93',
+              font: {
+                size: 12,
+                weight: 'bold',
+                family: "'Poppins', sans-serif"
+              }
+            },
+            ticks: {
+              display: false,
+              stepSize: 1
+            }
+          }
+        },
+        plugins: {
+          legend: {
+            display: false
+          }
+        }
+      }
+    });
+  }
+
+  async checkAndGenerateScreenshot() {
+    if (!this.session || this.session.shareImageUrl || this.generatingScreenshot) return;
+
+    this.generatingScreenshot = true;
+    try {
+      const element = document.getElementById('result-card');
+      if (!element) return;
+
+      const canvas = await html2canvas(element, {
+        backgroundColor: this.selectedTheme() === 'radiant' ? '#fdfdfd' : '#0c0c0e',
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        onclone: (doc) => {
+          // Hide actions in the screenshot
+          const actions = doc.querySelector('.actions');
+          if (actions) (actions as HTMLElement).style.display = 'none';
+        }
+      });
+
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (blob && this.session.id) {
+        const url = await this.cuppingService.uploadShareImage(this.session.id, blob);
+        await this.cuppingService.updateCupping(this.session.id, { shareImageUrl: url });
+        this.session.shareImageUrl = url;
+        this.updateMetaTags();
+      }
+    } catch (e) {
+      console.error('Screenshot generation failed', e);
+    } finally {
+      this.generatingScreenshot = false;
+    }
+  }
+
+  async downloadImage() {
+    if (this.generatingScreenshot) return;
+    
+    this.generatingScreenshot = true;
+    try {
+      const element = document.getElementById('result-card');
+      if (!element) return;
+
+      const canvas = await html2canvas(element, {
+        backgroundColor: this.selectedTheme() === 'radiant' ? '#fdfdfd' : '#0c0c0e',
+        scale: 3, // Higher scale for download
+        useCORS: true,
+        logging: false,
+        onclone: (doc) => {
+          const actions = doc.querySelector('.actions');
+          if (actions) (actions as HTMLElement).style.display = 'none';
+        }
+      });
+
+      const link = document.createElement('a');
+      link.download = `cupping-result-${this.session?.beanName.replace(/\s+/g, '-').toLowerCase()}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    } catch (e) {
+      console.error('Download failed', e);
+    } finally {
+      this.generatingScreenshot = false;
+    }
+  }
+
+  updateMetaTags() {
+    if (!this.session) return;
+
+    const description = `Score: ${this.session.finalScore.toFixed(2)} | ${this.session.roastery} | ${this.session.type}. Cupped by ${this.session.cupperName || 'Professional'}.`;
+    
+    // Facebook & Threads require absolute URLs for og:image
+    const baseUrl = environment.siteUrl;
+    let imageUrl = this.session.shareImageUrl || `${baseUrl}/assets/hero-og.png`;
+    // Ensure absolute URL
+    if (imageUrl.startsWith('/')) {
+      imageUrl = `${baseUrl}${imageUrl}`;
+    }
+    const pageUrl = `${baseUrl}/result/${this.session.id}`;
+
+    this.seo.updateMeta({
+      title: `${this.session.beanName} Evaluation`,
+      description: description,
+      image: imageUrl,
+      url: pageUrl,
+      type: 'article',
+      author: this.session.cupperName,
+      origin: this.session.origin
+    });
+  }
+
+  generateStructuredData(data: CuppingSession) {
+    const jsonLd = {
+      "@context": "https://schema.org/",
+      "@type": "Product",
+      "name": data.beanName,
+      "image": [
+        data.productImageUrl || data.shareImageUrl || `${environment.siteUrl}/assets/hero-og.png`
+      ],
+      "description": `Coffee evaluation for ${data.beanName} by ${data.roastery}. SCA Score: ${data.finalScore.toFixed(2)}`,
+      "brand": {
+        "@type": "Brand",
+        "name": data.roastery
+      },
+      "review": {
+        "@type": "Review",
+        "reviewRating": {
+          "@type": "Rating",
+          "ratingValue": data.finalScore.toFixed(2),
+          "bestRating": "100"
+        },
+        "author": {
+          "@type": "Person",
+          "name": data.cupperName || "CuppingNotes Professional"
+        }
+      },
+      "aggregateRating": {
+        "@type": "AggregateRating",
+        "ratingValue": data.finalScore.toFixed(2),
+        "reviewCount": "1"
+      }
+    };
+    this.seo.addJsonLd(jsonLd);
+  }
+
+  getScoreColor(key: string): string {
+    const colors: Record<string, string> = {
+      fragranceAroma: '#9b59b6', // Purple
+      flavor: '#f1c40f',         // Gold
+      aftertaste: '#ff6b6b',     // Salmon
+      acidity: '#e67e22',        // Orange
+      body: '#8e5a35',           // Brown
+      balance: '#3498db',        // Blue
+      uniformity: '#2ecc71',     // Green
+      cleanCup: '#1abc9c',       // Teal
+      sweetness: '#ff85a2',      // Pink
+      overall: '#bd8e62'          // Bronze
+    };
+    return colors[key] || '#bd8e62';
+  }
+
+  prepareSensoryItems() {
+    if (!this.session) return;
+    const scores = this.session.scores;
+    this.sensoryItems = [
+      { label: 'Aroma', value: scores.fragranceAroma, key: 'fragranceAroma' },
+      { label: 'Flavor', value: scores.flavor, key: 'flavor' },
+      { label: 'Aftertaste', value: scores.aftertaste, key: 'aftertaste' },
+      { label: 'Acidity', value: scores.acidity, key: 'acidity' },
+      { label: 'Body', value: scores.body, key: 'body' },
+      { label: 'Balance', value: scores.balance, key: 'balance' }
+    ];
+  }
+
+  getRating(score: number): string {
+    if (score >= 90) return 'Outstanding (90+)';
+    if (score >= 85) return 'Excellent (85-89)';
+    if (score >= 80) return 'Very Good (80-84)';
+    return 'Commercial / Below Specialty';
+  }
+
+  async share() {
+    if (!this.session) return;
+
+    const shareData = {
+      title: 'Coffee Cupping Result: ' + this.session.beanName,
+      text: `Just cupped ${this.session.beanName} from ${this.session.roastery}. Final Score: ${this.session.finalScore.toFixed(2)}/100. Cupped by ${this.session.cupperName || 'Anonymous'}.`,
+      url: window.location.href
+    };
+
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch (e) {
+        console.error('Share failed', e);
+      }
+    } else {
+      // Fallback: Copy to clipboard
+      try {
+        await navigator.clipboard.writeText(`${shareData.text} Check it out here: ${shareData.url}`);
+        alert('Results copied to clipboard!');
+      } catch (e) {
+        console.error('Clipboard failed', e);
+      }
+    }
+  }
+
+  getBuyUrl(): string | null {
+    return this.session?.buyLink || this.team?.shopUrl || null;
+  }
+
+  ngOnDestroy() {
+    this.seo.clearJsonLd();
+    if (this.sensoryChart) {
+      this.sensoryChart.destroy();
+    }
+  }
+}

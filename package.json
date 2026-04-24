@@ -1,0 +1,79 @@
+{
+  "name": "cuppingnotes",
+  "version": "1.8.0",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "dev": "ng serve --host 0.0.0.0",
+    "build": "node scripts/set-env.js && ng build",
+    "config": "node scripts/set-env.js",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test",
+    "serve:ssr:cuppingnotes": "node dist/cuppingnotes/server/server.mjs"
+  },
+  "private": true,
+  "packageManager": "npm@10.9.2",
+  "files": [
+    "src",
+    "public",
+    "angular.json",
+    "tsconfig.json",
+    "tsconfig.app.json",
+    "package.json",
+    "README.md",
+    "BLUEPRINT.md",
+    "PRD.md",
+    "ngsw-config.json",
+    "firebase.json",
+    ".firebaserc",
+    ".prettierrc",
+    ".editorconfig"
+  ],
+  "dependencies": {
+    "@angular/common": "^21.2.0",
+    "@angular/compiler": "^21.2.0",
+    "@angular/core": "^21.2.0",
+    "@angular/fire": "20.0.1",
+    "@angular/forms": "^21.2.0",
+    "@angular/platform-browser": "^21.2.0",
+    "@angular/platform-server": "^21.2.0",
+    "@angular/router": "^21.2.0",
+    "@angular/service-worker": "^21.2.0",
+    "@angular/ssr": "^21.2.0",
+    "chart.js": "^4.5.1",
+    "express": "^4.18.2",
+    "firebase": "11.10.0",
+    "html2canvas": "^1.4.1",
+    "rxjs": "~7.8.0",
+    "tesseract.js": "^7.0.0",
+    "tslib": "^2.3.0",
+    "zone.js": "~0.15.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^21.2.0",
+    "@angular/cli": "^21.2.0",
+    "@angular/compiler-cli": "^21.2.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "dotenv": "^17.4.2",
+    "jsdom": "^25.0.0",
+    "prettier": "^3.4.1",
+    "typescript": "~5.9.0",
+    "vitest": "^4.1.4"
+  },
+  "description": "CuppingNotes is a premium, enterprise-grade digital cupping form designed to modernize the specialty coffee evaluation process. Completely replacing standard paper workflows, it enforces the strict guidelines of the **SCA 2025 Coffee Value Assessment (CVA)** protocol while operating seamlessly without an internet connection in farms or roasting laboratories.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/roedyrustam/coffeangu.git"
+  },
+  "keywords": [
+    "coffee",
+    "app"
+  ],
+  "author": "roedy rustam",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/roedyrustam/coffeangu/issues"
+  },
+  "homepage": "https://github.com/roedyrustam/coffeangu#readme"
+}
