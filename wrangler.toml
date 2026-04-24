@@ -1,0 +1,11 @@
+name = "cuppingnotes"
+main = "dist/cuppingnotes/server/server.mjs"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "dist/cuppingnotes/browser"
+binding = "ASSETS"
+
+[observability]
+enabled = true

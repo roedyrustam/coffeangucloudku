@@ -36,7 +36,22 @@
             "prerender": false,
             "ssr": {
               "entry": "src/server.ts",
-              "experimentalPlatform": "neutral"
+              "experimentalPlatform": "neutral",
+              "externalDependencies": [
+                "stream",
+                "http",
+                "url",
+                "https",
+                "zlib",
+                "path",
+                "util",
+                "fs",
+                "worker_threads",
+                "events",
+                "crypto",
+                "os",
+                "querystring"
+              ]
             }
           },
           "configurations": {
